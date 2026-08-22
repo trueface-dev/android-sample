@@ -19,7 +19,7 @@ Add the Maven dependency to your app's `build.gradle`:
 
 ```groovy
 dependencies {
-    implementation 'dev.trueface:trueface-liveness:0.2.0'
+    implementation 'dev.trueface:trueface-liveness:0.2.1'
 }
 ```
 

@@ -16,11 +16,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.card.MaterialCardView
 import dev.trueface.liveness.TrueFaceLivenessActivity
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var etBackendUrl: EditText
     private lateinit var etPublicKey: EditText
+    private lateinit var etSecretKey: EditText
     private lateinit var etVerificationId: EditText
     private lateinit var etClientSecret: EditText
     private lateinit var tvResult: TextView
@@ -74,22 +77,29 @@ class MainActivity : AppCompatActivity() {
         container.addView(tvSub)
 
         etBackendUrl = createInput("Backend URL", "https://api.trueface.dev", container)
-        etPublicKey = createInput("Public Key", "pk_live_sample12345", container)
-        etVerificationId = createInput("Verification ID", "ver_sample999", container)
-        etClientSecret = createInput("Client Secret", "secret_sample999", container)
+        etPublicKey = createInput("Public Key", "pk_test_urCbiez-hIRbSF7my8Qv8OQdvTmFQXCE", container)
+        etSecretKey = createInput("Secret Key", "sk_test_vN3N9f78_rdxk8drYfqCAEoo1pb3XdR8", container)
+        etVerificationId = createInput("Verification ID (auto-generated if empty)", "", container)
+        etClientSecret = createInput("Client Secret (auto-generated if empty)", "", container)
 
         val btnStart = Button(this).apply {
-            text = "Start Liveness Check"
+            text = "⚡ Start Liveness Check"
             setTextColor(Color.WHITE)
             textSize = 16f
-            setBackgroundColor(Color.parseColor("#06B6D4"))
+            setBackgroundColor(Color.parseColor("#4F46E5"))
             setPadding(0, 32, 0, 32)
-            setOnClickListener { startLiveness() }
+            setOnClickListener {
+                if (etVerificationId.text.toString().trim().isEmpty() || etClientSecret.text.toString().trim().isEmpty()) {
+                    createFreshSessionAndStart()
+                } else {
+                    startLiveness()
+                }
+            }
         }
         val params = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = 32 }
+        ).apply { topMargin = 28 }
         container.addView(btnStart, params)
 
         cardResult = MaterialCardView(this).apply {
@@ -134,6 +144,43 @@ class MainActivity : AppCompatActivity() {
         container.addView(tvLabel)
         container.addView(et)
         return et
+    }
+
+    private fun createFreshSessionAndStart() {
+        val backendUrl = etBackendUrl.text.toString().trim().removeSuffix("/")
+        val secretKey = etSecretKey.text.toString().trim()
+        val payload = org.json.JSONObject().apply {
+            put("userIdentifier", "android_sample_user")
+            put("challengeCount", 3)
+            put("allowedChallenges", org.json.JSONArray(listOf("blink", "smile", "turnLeft", "turnRight")))
+        }.toString()
+
+        val req = okhttp3.Request.Builder()
+            .url("$backendUrl/v1/verifications")
+            .post(payload.toRequestBody("application/json".toMediaType()))
+            .addHeader("Authorization", "Bearer $secretKey")
+            .build()
+
+        okhttp3.OkHttpClient().newCall(req).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                runOnUiThread { showResult(false, "Failed to create session: ${e.message}") }
+            }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                val resStr = response.body?.string() ?: "{}"
+                if (response.isSuccessful) {
+                    val data = org.json.JSONObject(resStr)
+                    val id = data.getString("id")
+                    val secret = data.getString("clientSecret")
+                    runOnUiThread {
+                        etVerificationId.setText(id)
+                        etClientSecret.setText(secret)
+                        startLiveness()
+                    }
+                } else {
+                    runOnUiThread { showResult(false, "Failed to create session (HTTP ${response.code}): $resStr") }
+                }
+            }
+        })
     }
 
     private fun startLiveness() {
