@@ -186,7 +186,7 @@ class MainActivity : AppCompatActivity() {
         val payload = org.json.JSONObject().apply {
             put("userIdentifier", "android_sample_user")
             put("challengeCount", 3)
-            put("allowedChallenges", org.json.JSONArray(listOf("blink", "smile", "turnLeft", "turnRight")))
+            put("allowedChallenges", org.json.JSONArray(listOf("blink", "smile", "turnLeft", "turnRight", "openMouth", "nod")))
         }.toString()
 
         val req = okhttp3.Request.Builder()
