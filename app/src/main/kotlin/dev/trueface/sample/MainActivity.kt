@@ -28,8 +28,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etClientSecret: EditText
     private lateinit var tvResult: TextView
     private lateinit var cardResult: MaterialCardView
+    private lateinit var btnStart: Button
+    private lateinit var progressBar: android.widget.ProgressBar
 
     private val livenessLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        btnStart.isEnabled = true
+        btnStart.text = "⚡ Start Liveness Check"
+        progressBar.visibility = View.GONE
+        
+        // Reset verification ID & client secret so subsequent runs create fresh sessions
+        etVerificationId.setText("")
+        etClientSecret.setText("")
+
         if (result.resultCode == Activity.RESULT_OK) {
             val status = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_STATUS) ?: "approved"
             val decision = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_DECISION) ?: "passed"
@@ -37,7 +47,13 @@ class MainActivity : AppCompatActivity() {
         } else {
             val status = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_STATUS) ?: "failed"
             val decision = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_DECISION) ?: "cancelled"
-            showResult(false, "Verification Failed / Cancelled\nStatus: $status | Decision: $decision")
+            val errorDetail = result.data?.getStringExtra("error_detail")
+            val msg = if (errorDetail != null) {
+                "Verification Failed / Cancelled\nStatus: $status | Decision: $decision\nReason: $errorDetail"
+            } else {
+                "Verification Failed / Cancelled\nStatus: $status | Decision: $decision"
+            }
+            showResult(false, msg)
         }
     }
 
@@ -82,7 +98,20 @@ class MainActivity : AppCompatActivity() {
         etVerificationId = createInput("Verification ID (auto-generated if empty)", "", container)
         etClientSecret = createInput("Client Secret (auto-generated if empty)", "", container)
 
-        val btnStart = Button(this).apply {
+        progressBar = android.widget.ProgressBar(this).apply {
+            visibility = View.GONE
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#4F46E5"))
+        }
+        val pbParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = 24
+        }
+        container.addView(progressBar, pbParams)
+
+        btnStart = Button(this).apply {
             text = "⚡ Start Liveness Check"
             setTextColor(Color.WHITE)
             textSize = 16f
@@ -147,6 +176,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun createFreshSessionAndStart() {
+        btnStart.isEnabled = false
+        btnStart.text = "⏳ Initializing Session..."
+        progressBar.visibility = View.VISIBLE
+        cardResult.visibility = View.GONE
+
         val backendUrl = etBackendUrl.text.toString().trim().removeSuffix("/")
         val secretKey = etSecretKey.text.toString().trim()
         val payload = org.json.JSONObject().apply {
@@ -163,7 +197,12 @@ class MainActivity : AppCompatActivity() {
 
         okhttp3.OkHttpClient().newCall(req).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
-                runOnUiThread { showResult(false, "Failed to create session: ${e.message}") }
+                runOnUiThread {
+                    btnStart.isEnabled = true
+                    btnStart.text = "⚡ Start Liveness Check"
+                    progressBar.visibility = View.GONE
+                    showResult(false, "Failed to create session: ${e.message}")
+                }
             }
             override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
                 val resStr = response.body?.string() ?: "{}"
@@ -172,12 +211,20 @@ class MainActivity : AppCompatActivity() {
                     val id = data.getString("id")
                     val secret = data.getString("clientSecret")
                     runOnUiThread {
+                        btnStart.isEnabled = true
+                        btnStart.text = "⚡ Start Liveness Check"
+                        progressBar.visibility = View.GONE
                         etVerificationId.setText(id)
                         etClientSecret.setText(secret)
                         startLiveness()
                     }
                 } else {
-                    runOnUiThread { showResult(false, "Failed to create session (HTTP ${response.code}): $resStr") }
+                    runOnUiThread {
+                        btnStart.isEnabled = true
+                        btnStart.text = "⚡ Start Liveness Check"
+                        progressBar.visibility = View.GONE
+                        showResult(false, "Failed to create session (HTTP ${response.code}): $resStr")
+                    }
                 }
             }
         })

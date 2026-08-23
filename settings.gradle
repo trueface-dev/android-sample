@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 
 rootProject.name = 'TrueFaceAndroidSample'
 include ':app'
+include ':trueface-liveness'
+project(':trueface-liveness').projectDir = new File(rootDir, '../android-sdk')
