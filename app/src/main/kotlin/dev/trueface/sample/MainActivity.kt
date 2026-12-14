@@ -26,6 +26,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etSecretKey: EditText
     private lateinit var etVerificationId: EditText
     private lateinit var etClientSecret: EditText
+    private lateinit var cbWaitForResult: android.widget.CheckBox
     private lateinit var tvResult: TextView
     private lateinit var cardResult: MaterialCardView
     private lateinit var btnStart: Button
@@ -43,7 +44,9 @@ class MainActivity : AppCompatActivity() {
         if (result.resultCode == Activity.RESULT_OK) {
             val status = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_STATUS) ?: "approved"
             val decision = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_DECISION) ?: "passed"
-            showResult(true, "Verification Approved\nStatus: $status | Decision: $decision")
+            // RESULT_OK means the session completed; `processing` = not decided yet.
+            val title = if (status == "processing") "Verification Submitted (pending)" else "Verification Approved"
+            showResult(status != "processing", "$title\nStatus: $status | Decision: $decision")
         } else {
             val status = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_STATUS) ?: "failed"
             val decision = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_DECISION) ?: "cancelled"
@@ -97,6 +100,13 @@ class MainActivity : AppCompatActivity() {
         etSecretKey = createInput("Secret Key", "sk_test_vN3N9f78_rdxk8drYfqCAEoo1pb3XdR8", container)
         etVerificationId = createInput("Verification ID (auto-generated if empty)", "", container)
         etClientSecret = createInput("Client Secret (auto-generated if empty)", "", container)
+
+        cbWaitForResult = android.widget.CheckBox(this).apply {
+            text = "Wait for result (hold screen until the server decides)"
+            isChecked = true
+            setTextColor(Color.parseColor("#CBD5E1"))
+        }
+        container.addView(cbWaitForResult)
 
         progressBar = android.widget.ProgressBar(this).apply {
             visibility = View.GONE
@@ -237,6 +247,8 @@ class MainActivity : AppCompatActivity() {
             putExtra(TrueFaceLivenessActivity.EXTRA_VERIFICATION_ID, etVerificationId.text.toString().trim())
             putExtra(TrueFaceLivenessActivity.EXTRA_CLIENT_SECRET, etClientSecret.text.toString().trim())
             putExtra("show_instructions", true)
+            putExtra(TrueFaceLivenessActivity.EXTRA_WAIT_FOR_RESULT, cbWaitForResult.isChecked)
+            putExtra(TrueFaceLivenessActivity.EXTRA_WAIT_TIMEOUT_MS, 30_000L)
         }
         livenessLauncher.launch(intent)
     }
