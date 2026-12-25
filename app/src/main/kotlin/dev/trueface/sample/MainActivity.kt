@@ -41,12 +41,14 @@ class MainActivity : AppCompatActivity() {
         etVerificationId.setText("")
         etClientSecret.setText("")
 
+        val timings = formatTimings(result.data)
+
         if (result.resultCode == Activity.RESULT_OK) {
             val status = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_STATUS) ?: "approved"
             val decision = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_DECISION) ?: "passed"
             // RESULT_OK means the session completed; `processing` = not decided yet.
             val title = if (status == "processing") "Verification Submitted (pending)" else "Verification Approved"
-            showResult(status != "processing", "$title\nStatus: $status | Decision: $decision")
+            showResult(status != "processing", "$title\nStatus: $status | Decision: $decision$timings")
         } else {
             val status = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_STATUS) ?: "failed"
             val decision = result.data?.getStringExtra(TrueFaceLivenessActivity.RESULT_DECISION) ?: "cancelled"
@@ -56,8 +58,27 @@ class MainActivity : AppCompatActivity() {
             } else {
                 "Verification Failed / Cancelled\nStatus: $status | Decision: $decision"
             }
-            showResult(false, msg)
+            showResult(false, msg + timings)
         }
+    }
+
+    /** Per-phase durations reported by the SDK; phases that never ran are shown as "—". */
+    private fun formatTimings(data: Intent?): String {
+        if (data == null) return ""
+        fun fmt(key: String): String {
+            val ms = data.getLongExtra(key, -1L)
+            return if (ms < 0) "—" else if (ms < 1000) "${ms} ms" else String.format("%.2f s", ms / 1000.0)
+        }
+        val upload = data.getLongExtra(TrueFaceLivenessActivity.RESULT_UPLOAD_MS, -1L)
+        val verify = data.getLongExtra(TrueFaceLivenessActivity.RESULT_VERIFY_MS, -1L)
+        val wait = data.getLongExtra(TrueFaceLivenessActivity.RESULT_WAIT_MS, -1L)
+        if (upload < 0 && verify < 0 && wait < 0) return ""
+        val total = listOf(upload, verify, wait).filter { it >= 0 }.sum()
+        return "\n\nTimings\n" +
+            "⬆ Uploading:  ${fmt(TrueFaceLivenessActivity.RESULT_UPLOAD_MS)}\n" +
+            "🔍 Verifying:  ${fmt(TrueFaceLivenessActivity.RESULT_VERIFY_MS)}\n" +
+            "⏳ Waiting for result:  ${fmt(TrueFaceLivenessActivity.RESULT_WAIT_MS)}\n" +
+            "Total:  ${if (total < 1000) "$total ms" else String.format("%.2f s", total / 1000.0)}"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -195,8 +216,8 @@ class MainActivity : AppCompatActivity() {
         val secretKey = etSecretKey.text.toString().trim()
         val payload = org.json.JSONObject().apply {
             put("userIdentifier", "android_sample_user")
-            put("challengeCount", 3)
-            put("allowedChallenges", org.json.JSONArray(listOf("blink", "smile", "turnLeft", "turnRight", "openMouth", "nod")))
+            put("challengeCount", 2)
+            put("allowedChallenges", org.json.JSONArray(listOf("blink", "smile", "turnLeft", "turnRight", "openMouth")))
         }.toString()
 
         val req = okhttp3.Request.Builder()
